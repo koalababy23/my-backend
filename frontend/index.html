@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backend Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Courier New', monospace;
+      background: #0a0a0f;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+    h1 { color: #7ee8fa; font-size: 1.8rem; margin-bottom: 0.5rem; }
+    h2 { color: #80ff72; font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+    .subtitle { color: #64748b; margin-bottom: 2rem; }
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 1.2rem;
+      margin-bottom: 1rem;
+    }
+    input {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 0.5rem 0.8rem;
+      border-radius: 4px;
+      font-family: monospace;
+      width: 200px;
+      margin-right: 0.5rem;
+    }
+    button {
+      background: #7ee8fa;
+      color: #0a0a0f;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-family: monospace;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-green { background: #80ff72; }
+    .btn-purple { background: #c084fc; }
+    .response {
+      margin-top: 1rem;
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 6px;
+      padding: 1rem;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 250px;
+      overflow-y: auto;
+      color: #79c0ff;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    .dot.connected { background: #22c55e; }
+    label { font-size: 0.85rem; color: #94a3b8; display: block; margin-bottom: 0.3rem; }
+    .token-display {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      padding: 0.4rem 0.7rem;
+      font-size: 0.75rem;
+      color: #fbbf24;
+      word-break: break-all;
+      margin-top: 0.5rem;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <h1>🚀 Backend Demo</h1>
+  <p class="subtitle">Test your Node.js backend from the browser</p>
+
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <div class="dot" id="status-dot"></div>
+    <span id="status-text">Not logged in</span>
+  </div>
+
+  <!-- CONFIG -->
+  <div class="card">
+    <h2>⚙️ Configuration</h2>
+    <label>Backend URL</label>
+    <input id="backend-url" value="http://localhost:3000" style="width:280px" />
+    <label style="margin-top:0.8rem">API Key (x-api-key)</label>
+    <input id="api-key-input" type="password" placeholder="your_api_key" />
+  </div>
+
+  <div class="grid">
+
+    <!-- LOGIN -->
+    <div class="card">
+      <h2>🔐 Step 1: Login</h2>
+      <label>Username</label>
+      <input id="username" value="admin" />
+      <label style="margin-top:0.5rem">Password</label>
+      <input id="password" type="password" value="password123" />
+      <br /><br />
+      <button onclick="login()">Login →</button>
+      <div id="token-display" class="token-display" style="display:none"></div>
+      <div class="response" id="login-response">Response will appear here...</div>
+    </div>
+
+    <!-- API DATA -->
+    <div class="card">
+      <h2>📦 Step 2: Call Protected API</h2>
+      <p style="font-size:0.85rem;color:#64748b;margin-bottom:0.8rem">
+        Uses your JWT token automatically after login.
+      </p>
+      <button class="btn-green" onclick="callApi()">GET /api/data →</button>
+      &nbsp;
+      <button class="btn-green" onclick="callMe()">GET /api/me →</button>
+      <div class="response" id="api-response">Log in first, then click a button...</div>
+    </div>
+
+    <!-- PROXY -->
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>🌐 Step 3: Use the Proxy</h2>
+      <label>URL to fetch (must be on whitelist)</label>
+      <input id="proxy-url" value="https://jsonplaceholder.typicode.com/posts/1" style="width:380px" />
+      <br /><br />
+      <button class="btn-purple" onclick="callProxy()">Fetch via Proxy →</button>
+      <div class="response" id="proxy-response">Log in and enter a URL to test the proxy...</div>
+    </div>
+
+  </div>
+
+  <script>
+    // ─── State ───────────────────────────────────
+    let jwtToken = null;
+
+    function getBase() {
+      return document.getElementById("backend-url").value.replace(/\/$/, "");
+    }
+
+    function getApiKey() {
+      return document.getElementById("api-key-input").value;
+    }
+
+    function formatJson(obj) {
+      return JSON.stringify(obj, null, 2);
+    }
+
+    function setStatus(connected, message) {
+      document.getElementById("status-dot").className = "dot" + (connected ? " connected" : "");
+      document.getElementById("status-text").textContent = message;
+    }
+
+    // ─── LOGIN ────────────────────────────────────
+    async function login() {
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+      const responseEl = document.getElementById("login-response");
+
+      responseEl.textContent = "Logging in...";
+
+      try {
+        const res = await fetch(`${getBase()}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+
+        const data = await res.json();
+        responseEl.textContent = formatJson(data);
+
+        if (res.ok && data.token) {
+          jwtToken = data.token;
+          const tokenEl = document.getElementById("token-display");
+          tokenEl.style.display = "block";
+          tokenEl.textContent = "✅ Token stored: " + jwtToken.substring(0, 40) + "...";
+          setStatus(true, `Logged in as ${data.user.username} (${data.user.role})`);
+        } else {
+          setStatus(false, "Login failed");
+        }
+      } catch (err) {
+        responseEl.textContent = "❌ Error: " + err.message + "\n\nIs the backend running?";
+        setStatus(false, "Cannot reach backend");
+      }
+    }
+
+    // ─── CALL API ────────────────────────────────
+    async function callApi() {
+      const responseEl = document.getElementById("api-response");
+      if (!jwtToken) { responseEl.textContent = "❌ You must log in first!"; return; }
+
+      responseEl.textContent = "Fetching...";
+      try {
+        const res = await fetch(`${getBase()}/api/data`, {
+          headers: { Authorization: `Bearer ${jwtToken}` },
+        });
+        const data = await res.json();
+        responseEl.textContent = formatJson(data);
+      } catch (err) {
+        responseEl.textContent = "❌ Error: " + err.message;
+      }
+    }
+
+    async function callMe() {
+      const responseEl = document.getElementById("api-response");
+      if (!jwtToken) { responseEl.textContent = "❌ You must log in first!"; return; }
+
+      responseEl.textContent = "Fetching...";
+      try {
+        const res = await fetch(`${getBase()}/api/me`, {
+          headers: { Authorization: `Bearer ${jwtToken}` },
+        });
+        const data = await res.json();
+        responseEl.textContent = formatJson(data);
+      } catch (err) {
+        responseEl.textContent = "❌ Error: " + err.message;
+      }
+    }
+
+    // ─── CALL PROXY ──────────────────────────────
+    async function callProxy() {
+      const responseEl = document.getElementById("proxy-response");
+      const targetUrl = document.getElementById("proxy-url").value;
+      const apiKey = getApiKey();
+
+      if (!jwtToken) { responseEl.textContent = "❌ You must log in first!"; return; }
+      if (!apiKey) { responseEl.textContent = "❌ Enter your API key in the config box!"; return; }
+
+      responseEl.textContent = "Proxying request...";
+      try {
+        const res = await fetch(
+          `${getBase()}/proxy?url=${encodeURIComponent(targetUrl)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${jwtToken}`,
+              "x-api-key": apiKey,
+            },
+          }
+        );
+        const data = await res.json();
+        const cacheStatus = res.headers.get("X-Cache") || "unknown";
+        responseEl.textContent = `// Cache: ${cacheStatus}\n${formatJson(data)}`;
+      } catch (err) {
+        responseEl.textContent = "❌ Error: " + err.message;
+      }
+    }
+  </script>
+
+</body>
+</html>
